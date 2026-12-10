@@ -37,6 +37,49 @@ variable still overrides the defaults using comma-separated Python class names;
 `IGNORE_STREAMS` can exclude individual classes. Supplied catalogs continue to
 narrow selection. This changes neither fields nor replication bookmarks.
 
+### Transaction-line schema discovery
+
+When metadata is unavailable, child transaction-line streams infer their schema
+from lines belonging to at most 10 parent transactions of the matching type.
+This avoids an unfiltered `SELECT * FROM transactionline` during discovery.
+The existing 1,000-row response limit and sampled custom-field inference remain;
+extraction queries and replication bookmarks are unchanged.
+Table-access checks select a constant with `ROWNUM = 1`, rather than sampling
+every column merely to establish access.
+
+### Required ETL columns
+
+The 1385/1427 streams declare nullable ETL columns in `default_fields`. These
+columns survive empty samples, all-null samples, and sparse metadata; discovery
+still adds other available fields. HTTP, authentication, and exhausted retry
+failures remain errors, not successful empty catalogs.
+
+The contract includes parent IDs/bookmarks and the following configured inputs:
+
+| Consumer | Guaranteed source inputs |
+| --- | --- |
+| Product mapping | `displayname`, `itemid`, `vendorname`, `upccode`, `custitem4ph_do_not_order` |
+| Supplier mapping/filter | `companyname`, `category`, nullable supplier terms, `custentity_main_vendor` |
+| Price-level filter | `item`, `price`, `isinactive`, `pricelevel` |
+| Supplier products | `item`, `vendor`, `purchaseprice`, `vendorcode`, `preferredvendor` |
+| Stock/location configuration | Existing static location, cost, MOQ and lot-size schemas |
+| Kits | `id`, `item`, `parentitem`, `quantity` |
+| Sell orders / `pullAllOrders` | Header `status`, dates and totals; line `quantityshiprecv`, `rate`, IDs, quantity and amount |
+| Buy orders / deletion statuses | Header IDs, dates, total, `status`, `otherrefnum`, `custbody_optiply_info`; line IDs, quantity, amount and `duedate` |
+| Receipts | `uniquekey`, `linecreateddate`, `quantity`, `createdfrom`, `item` |
+| Deletions | Existing static record-ID, record-type and deletion-date schema |
+
+Schema declarations do not create NetSuite custom fields or invent values.
+Legacy supplier terms may remain null: vendor extraction keeps its existing
+wildcard rather than explicitly selecting unavailable legacy fields.
+The effective product mapping uses `itemid`, not legacy `custitem_cl_sku`.
+Conditional product-status fields are not injected: their absence must still
+allow the ETL's `isinactive` fallback.
+
+Rediscover before syncing with this version. An input catalog missing a declared
+required column is rejected with a rediscovery error instead of silently losing
+that column. Replication state, stream selection, and tenant ETLs are unchanged.
+
 ### Inventory Location Reorder Point
 
 The `inventory_item_locations` stream exposes NetSuite's location-specific

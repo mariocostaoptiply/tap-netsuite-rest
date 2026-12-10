@@ -9,7 +9,13 @@ from hotglue_singer_sdk.exceptions import FatalAPIError, RetriableAPIError
 from hotglue_etl_exceptions import InvalidCredentialsError
 from jsonschema import validate
 
-from tap_netsuite_rest.streams import InvoicesStream, SalesOrdersStream, SalesOrderLinesStream
+from tap_netsuite_rest.streams import (
+    InvoicesStream,
+    ItemReceiptLinesStream,
+    PurchaseOrderLinesStream,
+    SalesOrdersStream,
+    SalesOrderLinesStream,
+)
 from tap_netsuite_rest.tap import TapNetSuite
 
 CONFIG = {
@@ -21,8 +27,14 @@ CONFIG = {
     "remove_unauthorized_streams": False,
 }
 MINIMUM = {
-    SalesOrdersStream: {"id", "foreigntotal", "createddate", "closedate", "tranid"},
-    SalesOrderLinesStream: {"transaction", "uniquekey", "item", "quantity", "netamount"},
+    SalesOrdersStream: {
+        "externalid", "lastmodifieddate", "id", "foreigntotal",
+        "createddate", "closedate", "tranid", "status",
+    },
+    SalesOrderLinesStream: {
+        "transaction", "uniquekey", "item", "quantity", "netamount",
+        "rate", "quantityshiprecv",
+    },
 }
 RECORDS = {
     SalesOrdersStream: {
@@ -88,6 +100,46 @@ def test_default_discovery_honors_ignored_streams(capsys):
     assert "vendor" not in {stream["stream"] for stream in catalog["streams"]}
     assert "item_receipts" in {stream["stream"] for stream in catalog["streams"]}
     capsys.readouterr()
+
+
+@pytest.mark.parametrize("stream_type,parent_type", [
+    (ItemReceiptLinesStream, "ItemRcpt"),
+    (PurchaseOrderLinesStream, "PurchOrd"),
+    (SalesOrderLinesStream, "SalesOrd"),
+])
+@pytest.mark.parametrize("empty", [False, True])
+def test_transaction_line_discovery_bounds_parent_sample(stream_type, parent_type, empty):
+    sample = {
+        "transaction": "123", "uniquekey": "456", "item": "789",
+        "quantity": 2, "rate": 5, "linecreateddate": "2026-12-10T12:00:00Z",
+        "custcol_example": "custom-value",
+    }
+    with patch("requests.sessions.Session.send", side_effect=[
+        response({}, 404), response({"items": [] if empty else [sample]}),
+    ]) as send:
+        stream = stream_type(TapNetSuite(config=CONFIG))
+    request = send.call_args_list[1].args[0]
+    query = json.loads(request.body)["q"]
+    assert query == (
+        "SELECT * FROM transactionline WHERE transaction IN ("
+        f"SELECT id FROM transaction WHERE (type = '{parent_type}') AND ROWNUM <= 10)"
+    )
+    assert {"item", "quantity", "rate"} <= stream.schema["properties"].keys()
+    if not empty:
+        assert {"transaction", "uniquekey", "linecreateddate", "custcol_example"} <= stream.schema["properties"].keys()
+        validate(sample, stream.schema)
+
+
+@pytest.mark.parametrize("table", ["transactionline", "transaction"])
+def test_table_access_probe_avoids_wide_unbounded_query(table):
+    with patch("requests.sessions.Session.send", side_effect=[
+        response({"properties": {"id": {"type": "string"}}}),
+        response({"items": [{"accessible": 1}]}),
+    ]) as send:
+        stream = SalesOrdersStream(TapNetSuite(config=CONFIG))
+        assert stream.probe_table_access(table)
+    request = send.call_args_list[1].args[0]
+    assert json.loads(request.body)["q"] == f"SELECT 1 AS accessible FROM {table} WHERE ROWNUM = 1"
 
 
 @pytest.mark.parametrize("stream_type", MINIMUM)

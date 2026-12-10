@@ -367,8 +367,17 @@ class VendorStream(BulkParentStream):
     select_prefix = "v"
 
     default_fields = [
-        th.Property("defaultbillingaddress", th.StringType)
+        th.Property("defaultbillingaddress", th.StringType),
+        th.Property("id", th.StringType),
+        th.Property("lastmodifieddate", th.DateTimeType),
+        th.Property("companyname", th.StringType),
+        th.Property("category", th.StringType),
+        th.Property("custentity_reorder_period", th.StringType),
+        th.Property("custentity_cl_lead_time", th.StringType),
+        th.Property("custentity_cl_shipping_amount", th.StringType),
+        th.Property("custentity_main_vendor", th.StringType),
     ]
+    required_catalog_fields = tuple(field.name for field in default_fields)
 
     def get_child_context(self, record, context) -> dict:
         address_keys = ["defaultbillingaddress", "defaultshippingaddress"]
@@ -602,6 +611,7 @@ class ItemStream(BulkParentStream):
     table = "item"
     type_filter = False
     replication_key = "lastmodifieddate"
+    always_add_default_fields = True
 
     default_fields = [
         th.Property("id", th.StringType),
@@ -627,7 +637,11 @@ class ItemStream(BulkParentStream):
         th.Property("isinactive", th.BooleanType),
         th.Property("createddate", th.DateTimeType),
         th.Property("externalid", th.StringType),
+        th.Property("vendorname", th.StringType),
+        th.Property("upccode", th.StringType),
+        th.Property("custitem4ph_do_not_order", th.BooleanType),
     ]
+    required_catalog_fields = tuple(field.name for field in default_fields)
 
     def get_child_context(self, record, context) -> dict:
         return {"ids": [record["id"]]}
@@ -2213,6 +2227,15 @@ class ItemVendorStream(NetsuiteDynamicStream):
     name = "item_vendors"
     table = "itemvendor"
     parent_stream_type = ItemStream
+    always_add_default_fields = True
+    default_fields = [
+        th.Property("item", th.StringType),
+        th.Property("vendor", th.StringType),
+        th.Property("purchaseprice", th.StringType),
+        th.Property("vendorcode", th.StringType),
+        th.Property("preferredvendor", th.BooleanType),
+    ]
+    required_catalog_fields = tuple(field.name for field in default_fields)
 
     def prepare_request_payload(self, context, next_page_token):
         # fetch addresses filtering by addres id from vendor parent stream
@@ -2227,6 +2250,9 @@ class ItemVendorsFullSyncStream(NetsuiteDynamicStream):
     name = "item_vendors_full_sync"
     table = "itemvendor"
     order_by = "ORDER BY itemvendor.item, itemvendor.vendor, itemvendor.subsidiary"
+    always_add_default_fields = True
+    default_fields = ItemVendorStream.default_fields
+    required_catalog_fields = ItemVendorStream.required_catalog_fields
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -2295,6 +2321,14 @@ class ItemPriceStream(NetsuiteDynamicStream):
     name = "item_prices"
     table = "itemprice"
     parent_stream_type = ItemStream
+    always_add_default_fields = True
+    default_fields = [
+        th.Property("item", th.StringType),
+        th.Property("price", th.StringType),
+        th.Property("isinactive", th.BooleanType),
+        th.Property("pricelevel", th.StringType),
+    ]
+    required_catalog_fields = tuple(field.name for field in default_fields)
 
     def prepare_request_payload(self, context, next_page_token):
         # fetch addresses filtering by addres id from vendor parent stream
@@ -2783,14 +2817,17 @@ class ItemReceiptsStream(BulkParentStream):
     table = "transaction"
     custom_filter = "type = 'ItemRcpt'"
     replication_key = "lastmodifieddate"
+    always_add_default_fields = True
     
     default_fields = [
+        th.Property("id", th.StringType),
         th.Property("externalid", th.StringType),
         th.Property("lastmodifieddate", th.DateTimeType),
         th.Property("trandate", th.DateTimeType),
         th.Property("createdfrom", th.StringType),
         th.Property("tranid", th.StringType),
     ]
+    required_catalog_fields = tuple(field.name for field in default_fields)
 
     def get_child_context(self, record, context) -> dict:
         return {"ids": [record["id"]]}
@@ -2807,6 +2844,7 @@ class ItemReceiptLinesStream(NetsuiteDynamicStream):
     _custom_filter = (
         "mainline = 'F' AND isinventoryaffecting = 'T' AND iscogs = 'F'"
     )
+    always_add_default_fields = True
 
     default_fields = [
         th.Property("item", th.StringType),
@@ -2814,7 +2852,11 @@ class ItemReceiptLinesStream(NetsuiteDynamicStream):
         th.Property("rate", th.NumberType),
         th.Property("createdfrom", th.StringType),
         th.Property("itemtype", th.StringType),
+        th.Property("transaction", th.StringType),
+        th.Property("uniquekey", th.StringType),
+        th.Property("linecreateddate", th.DateTimeType),
     ]
+    required_catalog_fields = ("uniquekey", "transaction")
 
     @property
     def schema(self):
@@ -2855,11 +2897,22 @@ class PurchaseOrdersStream(BulkParentStream):
         "*, transaction.status AS status_code, "
         "BUILTIN.DF(transaction.status) AS status"
     )
+    always_add_default_fields = True
 
     default_fields = [
         th.Property("externalid", th.StringType),
-        th.Property("lastmodifieddate", th.DateTimeType)
+        th.Property("lastmodifieddate", th.DateTimeType),
+        th.Property("id", th.StringType),
+        th.Property("createddate", th.DateTimeType),
+        th.Property("foreigntotal", th.StringType),
+        th.Property("entity", th.StringType),
+        th.Property("duedate", th.DateTimeType),
+        th.Property("status", th.StringType),
+        th.Property("otherrefnum", th.StringType),
+        th.Property("custbody_optiply_info", th.StringType),
     ]
+    # BulkParentStream already normalizes createddate in supplied order catalogs.
+    required_catalog_fields = tuple(field.name for field in default_fields if field.name != "createddate")
 
     def get_child_context(self, record, context) -> dict:
         return {"ids": [record["id"]]}
@@ -2874,12 +2927,18 @@ class PurchaseOrderLinesStream(NetsuiteDynamicStream):
     query_table = "transaction t"
     join = "INNER JOIN transactionline tl on tl.transaction = t.id"
     _custom_filter = "mainline = 'F'" # this filter returns the same amount of lines as the purchase order in the UI
+    always_add_default_fields = True
 
     default_fields = [
         th.Property("item", th.StringType),
         th.Property("quantity", th.NumberType),
         th.Property("rate", th.NumberType),
+        th.Property("transaction", th.StringType),
+        th.Property("uniquekey", th.StringType),
+        th.Property("netamount", th.StringType),
+        th.Property("duedate", th.DateTimeType),
     ]
+    required_catalog_fields = tuple(field.name for field in default_fields)
 
     def prepare_request_payload(self, context, next_page_token):
         # fetch bill lines filtering by transaction id from bills parent stream
@@ -2896,8 +2955,6 @@ class SalesOrdersStream(BulkParentStream):
     replication_key = "lastmodifieddate"
     _select = "*, BUILTIN.DF(status) status"
     always_add_default_fields = True
-    # BulkParentStream normalizes createddate even when a saved catalog omits it.
-    required_catalog_fields = ("id", "foreigntotal", "closedate", "tranid")
 
     default_fields = [
         th.Property("externalid", th.StringType),
@@ -2907,7 +2964,10 @@ class SalesOrdersStream(BulkParentStream):
         th.Property("createddate", th.DateTimeType),
         th.Property("closedate", th.DateTimeType),
         th.Property("tranid", th.StringType),
+        th.Property("status", th.StringType),
     ]
+    # BulkParentStream already normalizes createddate in supplied order catalogs.
+    required_catalog_fields = tuple(field.name for field in default_fields if field.name != "createddate")
 
     def get_child_context(self, record, context) -> dict:
         return {"ids": [record["id"]]}
@@ -2923,7 +2983,6 @@ class SalesOrderLinesStream(NetsuiteDynamicStream):
     join = "INNER JOIN transactionline tl on tl.transaction = t.id"
     _custom_filter = "mainline = 'F'" # this filter returns the same amount of lines as the sales order in the UI + discount items if exists
     always_add_default_fields = True
-    required_catalog_fields = ("transaction", "uniquekey", "item", "quantity", "netamount")
 
     default_fields = [
         th.Property("item", th.StringType),
@@ -2932,7 +2991,9 @@ class SalesOrderLinesStream(NetsuiteDynamicStream):
         th.Property("transaction", th.StringType),
         th.Property("uniquekey", th.StringType),
         th.Property("netamount", th.StringType),
+        th.Property("quantityshiprecv", th.StringType),
     ]
+    required_catalog_fields = tuple(field.name for field in default_fields)
 
     def prepare_request_payload(self, context, next_page_token):
         # fetch bill lines filtering by transaction id from bills parent stream
@@ -2950,11 +3011,17 @@ class kitItemMemberStream(NetsuiteDynamicStream):
     query_table = "item as parentitem"
     join = "INNER JOIN kititemmember ON ( kititemmember.parentitem = parentitem.id ) INNER JOIN item AS memberitem ON ( memberitem.ID = kititemmember.item )"
     order_by = "ORDER BY kititemmember.linenumber"
+    always_add_default_fields = True
 
     default_fields = [
         th.Property("parentitemname", th.StringType),
         th.Property("itemname", th.StringType),
+        th.Property("id", th.StringType),
+        th.Property("item", th.StringType),
+        th.Property("parentitem", th.StringType),
+        th.Property("quantity", th.NumberType),
     ]
+    required_catalog_fields = tuple(field.name for field in default_fields)
     
     def prepare_request_payload(self, context, next_page_token):
         # fetch kit item members filtering by item id from item parent stream

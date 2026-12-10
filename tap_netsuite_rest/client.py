@@ -161,7 +161,7 @@ class NetSuiteStream(RESTStream):
                 method="POST",
                 url=f"{self.url_base}?limit=1",
                 headers=self.http_headers,
-                json={"q": f"SELECT * FROM {table}"},
+                json={"q": f"SELECT 1 AS accessible FROM {table} WHERE ROWNUM = 1"},
             )
         )
         try:
@@ -1093,6 +1093,14 @@ class NetsuiteDynamicSchema(NetSuiteStream):
                 if self.replication_key
                 else f"SELECT * FROM {self.table}"
             )
+            parent = self.parent_stream_type
+            if self.table == "transactionline" and parent and parent.custom_filter:
+                # Bound line sampling by parent IDs instead of scanning all transaction lines.
+                schema_query = (
+                    f"SELECT * FROM {self.table} WHERE transaction IN ("
+                    f"SELECT id FROM {parent.table} WHERE ({parent.custom_filter}) "
+                    "AND ROWNUM <= 10)"
+                )
 
             self.logger.debug(
                 "get_schema(%s): suiteql schema inference POST send url=%s",

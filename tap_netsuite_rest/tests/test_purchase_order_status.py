@@ -38,6 +38,13 @@ def test_purchase_orders_include_raw_status_code_with_saved_catalog():
                 "properties": {
                     "id": {"type": ["string", "null"]},
                     "status": {"type": ["string", "null"]},
+                    "externalid": {"type": ["string", "null"]},
+                    "createddate": {"type": ["string", "null"], "format": "date-time"},
+                    "foreigntotal": {"type": ["string", "null"]},
+                    "entity": {"type": ["string", "null"]},
+                    "duedate": {"type": ["string", "null"], "format": "date-time"},
+                    "otherrefnum": {"type": ["string", "null"]},
+                    "custbody_optiply_info": {"type": ["string", "null"]},
                     "lastmodifieddate": {
                         "type": ["string", "null"],
                         "format": "date-time",

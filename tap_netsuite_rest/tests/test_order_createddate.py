@@ -52,6 +52,9 @@ def catalog_for(stream_type, createddate):
             "closedate": {"type": ["string", "null"], "format": "date-time"},
             "tranid": {"type": ["string", "null"]},
         })
+    for field in stream_type.default_fields:
+        if field.name != "createddate":
+            properties.setdefault(field.name, {"type": ["string", "null"]})
     if createddate is not None:
         properties["createddate"] = createddate
     return {"streams": [{
@@ -109,7 +112,7 @@ def test_sample_discovery_cannot_downgrade_createddate(stream_type, sample):
         "id": "123", "createddate": sample, "lastmodifieddate": "2026-09-16 10:00:00",
     }]})
     # Discovery is mocked at HTTP; execute the real inference and schema builders.
-    with patch("requests.sessions.Session.send", side_effect=[metadata, records]) as send, patch.object(NetsuiteDynamicStream, "date_fields", []):
+    with patch("requests.sessions.Session.send", side_effect=[metadata, records]), patch.object(NetsuiteDynamicStream, "date_fields", []):
         stream = stream_type(TapNetSuite(config=CONFIG))
         check_query_and_record(stream)
 
