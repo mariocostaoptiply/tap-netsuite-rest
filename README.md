@@ -25,6 +25,18 @@ tap is available by running:
 tap-netsuite-rest --about
 ```
 
+### Default stream scope
+
+The `fix/order-createddate-schema` branch defaults to the 15 stream classes
+required by tenants 1385 and 1427, including `ItemReceiptsStream` as the parent
+of receipt lines. Discovery no longer initializes unrelated accounting or bill
+streams such as `bill_expenses`.
+
+No environment setting is required. A non-empty `INCLUDE_STREAMS` environment
+variable still overrides the defaults using comma-separated Python class names;
+`IGNORE_STREAMS` can exclude individual classes. Supplied catalogs continue to
+narrow selection. This changes neither fields nor replication bookmarks.
+
 ### Inventory Location Reorder Point
 
 The `inventory_item_locations` stream exposes NetSuite's location-specific

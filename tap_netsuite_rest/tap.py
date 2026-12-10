@@ -15,11 +15,25 @@ from tap_netsuite_rest.client_soap import NetsuiteSOAPClient
 import os
 import logging
 
-# When a new stream is added or changes in the tap, it would break all existing test suites due to dynamic discover.
-# By allowing caller to include only streams we need we are able to ensure existing tests continue to pass.
-# 1. Get the environment variable INCLUDE_STREAMS and split by commas
-include_streams = os.environ.get('INCLUDE_STREAMS', "").split(',') if os.environ.get('INCLUDE_STREAMS', "") else []
-logging.info("INCLUDE_STREAMS: "+ os.environ.get('INCLUDE_STREAMS', ''))
+# Default to the streams consumed by the 1385/1427 ETLs, including receipt-line parents.
+include_streams = os.environ.get('INCLUDE_STREAMS', "").split(',') if os.environ.get('INCLUDE_STREAMS', "") else [
+    "DeletedRecordsStream",
+    "InventoryItemLocationsStream",
+    "ItemStream",
+    "ItemLocationConfigurationStream",
+    "ItemPriceStream",
+    "ItemReceiptLinesStream",
+    "ItemReceiptsStream",
+    "ItemVendorStream",
+    "ItemVendorsFullSyncStream",
+    "kitItemMemberStream",
+    "PurchaseOrderLinesStream",
+    "PurchaseOrdersStream",
+    "SalesOrderLinesStream",
+    "SalesOrdersStream",
+    "VendorStream",
+]
+logging.info("INCLUDE_STREAMS: " + ",".join(include_streams))
 
 # 2. Get the environment variable IGNORE_STREAMS and split by commas
 ignore_streams = os.environ.get('IGNORE_STREAMS', "").split(',') if os.environ.get('IGNORE_STREAMS', "") else []

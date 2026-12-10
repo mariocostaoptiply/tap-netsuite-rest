@@ -64,6 +64,32 @@ def offline():
         yield
 
 
+def test_default_discovery_contains_only_tenant_etl_streams(capsys):
+    with patch("requests.sessions.Session.send", return_value=response({
+        "properties": {"id": {"type": "string"}, "lastmodifieddate": {"type": "string", "format": "date-time"}}
+    })):
+        catalog = json.loads(TapNetSuite(config=CONFIG).run_discovery())
+    assert {stream["stream"] for stream in catalog["streams"]} == {
+        "deleted_records", "inventory_item_locations", "item",
+        "item_location_configurations", "item_prices", "item_receipt_lines",
+        "item_receipts", "item_vendors", "item_vendors_full_sync",
+        "kit_item_members", "purchase_order_lines", "purchase_orders",
+        "sales_order_lines", "sales_orders", "vendor",
+    }
+    capsys.readouterr()
+
+
+def test_default_discovery_honors_ignored_streams(capsys):
+    with patch("tap_netsuite_rest.tap.ignore_streams", ["VendorStream"]), \
+            patch("requests.sessions.Session.send", return_value=response({
+                "properties": {"id": {"type": "string"}, "lastmodifieddate": {"type": "string", "format": "date-time"}}
+            })):
+        catalog = json.loads(TapNetSuite(config=CONFIG).run_discovery())
+    assert "vendor" not in {stream["stream"] for stream in catalog["streams"]}
+    assert "item_receipts" in {stream["stream"] for stream in catalog["streams"]}
+    capsys.readouterr()
+
+
 @pytest.mark.parametrize("stream_type", MINIMUM)
 @pytest.mark.parametrize("sample", [[], [{"externalid": "example"}]])
 def test_empty_or_sparse_samples_keep_etl_columns(stream_type, sample):
